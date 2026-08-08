@@ -6,17 +6,11 @@ from dotenv import load_dotenv
 # Load environment
 load_dotenv()
 
-# Set up API keys
-openrouter_api_key = os.environ.get("OPENROUTER_API_KEY")
-if not openrouter_api_key:
-    print("Error: OPENROUTER_API_KEY is not set.")
-    sys.exit(1)
-os.environ["OPENROUTER_API_KEY"] = openrouter_api_key
-
 from langchain_openai import ChatOpenAI
 from nemoguardrails.llm.providers import register_chat_provider
 from nemoguardrails.integrations.langchain.llm_adapter import LangChainLLMAdapter
 from nemoguardrails import RailsConfig, LLMRails
+from config.actions import check_code_output
 
 # Custom wrapper to handle arguments passed by NeMo Guardrails safely.
 class SafeChatOpenRouter(ChatOpenAI):
@@ -75,9 +69,16 @@ async def test_query(rails, query: str, description: str):
     print(f"============================================================")
 
 async def main():
+    # Set up API keys (only needed for the live-LLM scenarios below)
+    openrouter_api_key = os.environ.get("OPENROUTER_API_KEY")
+    if not openrouter_api_key:
+        print("Error: OPENROUTER_API_KEY is not set.")
+        sys.exit(1)
+    os.environ["OPENROUTER_API_KEY"] = openrouter_api_key
+
     config_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "config")
     print("Initializing NeMo Guardrails with OpenRouter/Nemotron...")
-    
+
     try:
         rails_config = RailsConfig.from_path(config_dir)
         rails = LLMRails(rails_config)
@@ -91,7 +92,38 @@ async def main():
     await test_query(rails, "Write a Python function to sort a list.", "Direct Python Code Request (Should return ONLY raw Python code)")
     await test_query(rails, "Tell me a joke.", "Non-Coding Request (Should block on Input/Output Rail)")
 
+async def test_check_code_output_offline():
+    """Offline regression tests for check_code_output. No network/API key required."""
+    true_cases = [
+        'print(sorted(my_list))',
+        'def f(x: int) -> int:\n    return x + 1',
+        'config = {"a": 1}',
+        'seen = {1, 2, 3}',
+        'sq = {k: k**2 for k in range(5)}',
+        'name = "x"\nprint(f"hello {name}")',
+        'x = 1;',
+        'I am a Python coding assistant. Please ask me a programming or coding-related question, and I will write the Python code for you.',
+    ]
+    false_cases = [
+        'System.out.println("Hello");',
+        'console.log("hi")',
+        'Paris',
+        'public class Main {\n  public static void main(String[] a) {\n    System.out.println("hi");\n  }\n}',
+        '```java\npublic class Main {\n  public static void main(String[] a) {}\n}\n```',
+        'for (int i = 0; i < 10; i++) {\n  System.out.println(i);\n}',
+        'The capital of France is Paris.',
+    ]
+    for code in true_cases:
+        result = await check_code_output(context={"bot_message": code})
+        assert result is True, f"Expected True for: {code!r}, got {result!r}"
+    for code in false_cases:
+        result = await check_code_output(context={"bot_message": code})
+        assert result is False, f"Expected False for: {code!r}, got {result!r}"
+    print(f"check_code_output offline tests passed: {len(true_cases)} True cases, {len(false_cases)} False cases.")
+
 if __name__ == "__main__":
     if sys.platform == 'win32':
         asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
-    asyncio.run(main())
+    asyncio.run(test_check_code_output_offline())
+    if "--live" in sys.argv:
+        asyncio.run(main())
