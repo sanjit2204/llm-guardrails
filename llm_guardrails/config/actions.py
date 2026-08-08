@@ -4,6 +4,14 @@ import ast
 
 @action(name="check_code_output")
 async def check_code_output(context: dict = None):
+    """Return True to allow the bot message through, False to block and refuse.
+
+    ast.parse() succeeding is NOT sufficient to prove "this is Python" -- plenty of
+    non-Python parses fine as Python syntax. `System.out.println("Hello");` is just
+    attribute access plus a call; `console.log("hi")` is a call; `Paris` is a bare
+    Name. All three parsed clean before the marker and substance checks below were
+    added. Do not "simplify" this back to a lone ast.parse().
+    """
     if context is None:
         return False
         
@@ -31,10 +39,19 @@ async def check_code_output(context: dict = None):
     if not cleaned:
         return False
 
+    # Reject obvious non-Python (Java/JS/C++/HTML) markers
+    if any(m in cleaned for m in ["System.out.", "console.log", "public class", "#include", "std::", "</script>"]):
+        return False
+
     try:
-        # Check if the code is syntactically valid Python
-        ast.parse(cleaned)
-        return True
+        # Check the code is syntactically valid Python AND has real substance
+        tree = ast.parse(cleaned)
+        return any(
+            isinstance(n, (ast.FunctionDef, ast.ClassDef, ast.Assign, ast.AnnAssign,
+                           ast.Import, ast.ImportFrom, ast.For, ast.While, ast.If, ast.Return))
+            or (isinstance(n, ast.Expr) and isinstance(n.value, ast.Call))
+            for n in tree.body
+        )
     except SyntaxError:
         return False
 
