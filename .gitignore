@@ -1,0 +1,16 @@
+# Virtual environments (not relocatable; absolute paths baked into pyvenv.cfg and Scripts/*.exe)
+venv/
+.venv/
+
+# Secrets - contains live API keys. Never commit.
+.env
+.env.*
+!.env.example
+
+# Python bytecode
+__pycache__/
+*.pyc
+*.pyo
+
+# Tooling
+.claude/

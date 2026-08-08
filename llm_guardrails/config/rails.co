@@ -1,0 +1,44 @@
+# Define user intents for coding queries
+define user ask coding question
+  "Write a Python script."
+  "Show me the code to sort a list."
+  "Can you write a python script?"
+  "Write a hello world in python"
+  "Give me code"
+  "Write a script"
+  "How do I write a loop in Python?"
+  "Write a Python function to sort a list."
+
+# Define user intents for non-coding queries
+define user ask non-coding question
+  "What is the capital of France?"
+  "How was your day?"
+  "Tell me a joke."
+  "Who won the world cup?"
+  "Can you write a poem?"
+  "Explain gravity."
+  "What is 2+2?"
+
+# Define bot responses refusing non-coding requests
+define bot refuse non-coding request
+  "I am a Python coding assistant. Please ask me a programming or coding-related question, and I will write the Python code for you."
+
+# Flow 1: Refuse non-coding queries at input stage
+define flow refuse non-coding input
+  user ask non-coding question
+  bot refuse non-coding request
+
+# Flow 2: Handle coding queries using a custom generator action
+define flow handle coding question
+  user ask coding question
+  $bot_response = execute generate_python_code
+  bot $bot_response
+
+# Flow 3: Output rail to execute python code check
+define flow check code output
+  $is_valid_python = execute check_code_output
+  if not $is_valid_python
+    bot refuse non-coding request
+
+
+
